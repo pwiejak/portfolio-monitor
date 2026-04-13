@@ -20,7 +20,7 @@ Real-time stock portfolio monitoring system with alerts for significant price ch
 - 🔔 Customizable alerts for significant price changes
 - 💾 SQLite database for persistent storage
 - 📈 Price history tracking
-- 🎨 Modern, responsive UI
+- 🎨 Modern, responsive UI built with React
 - 🚀 Easy deployment to Render, Railway, or Fly.io
 - 🔄 GitHub Actions CI/CD pipeline
 
@@ -28,21 +28,34 @@ Real-time stock portfolio monitoring system with alerts for significant price ch
 
 ```
 portfolio-monitor/
-├── server.js           # Express API server
-├── database.js         # SQLite database operations
-├── package.json        # Dependencies
-├── .env               # Configuration
-├── public/
-│   └── index.html     # Frontend UI
-└── portfolio.db       # SQLite database (created on first run)
+├── api/
+│   ├── server.js          # Express API server
+│   └── database.js        # SQLite database operations
+├── client/
+│   ├── src/
+│   │   ├── App.jsx        # Root React component
+│   │   ├── App.css        # Styles
+│   │   ├── api.js         # API client functions
+│   │   └── components/    # React components
+│   ├── index.html
+│   └── vite.config.js     # Vite config (dev proxy to Express)
+├── package.json
+├── .env                   # Configuration
+└── portfolio.db           # SQLite database (created on first run)
 ```
 
 ## Setup Instructions
 
 ### 1. Install Dependencies
 
+Install backend dependencies:
 ```bash
 npm install
+```
+
+Install frontend dependencies:
+```bash
+cd client && npm install
 ```
 
 ### 2. Configure Environment
@@ -51,166 +64,150 @@ Edit the `.env` file:
 
 ```env
 PORT=3000
-USE_MOCK_DATA=true          # Set to false when using real APIs
-STOCK_API_KEY=your_key_here # Optional: for real stock data
+USE_MOCK_DATA=false
+STOCK_API_KEY=your_alpha_vantage_key  # Required for US stocks only
 ```
 
-### 3. Start the Server
+### 3. Run in Development
 
-```bash
-npm start
-```
-
-Or for development with auto-restart:
-
+Start the Express backend (terminal 1):
 ```bash
 npm run dev
 ```
 
-The server will start on `http://localhost:3000`
-
-### 4. Open the App
-
-Open your browser and navigate to:
+Start the React frontend with hot reload (terminal 2):
+```bash
+cd client && npm run dev
 ```
-http://localhost:3000
+
+Open `http://localhost:5173` in your browser.
+
+### 4. Run in Production
+
+Build the React frontend:
+```bash
+npm run build
 ```
+
+Start the server (serves the built frontend at `/`):
+```bash
+npm start
+```
+
+Open `http://localhost:3000` in your browser.
+
+## Data Sources
+
+### GPW (Polish Exchange) — no API key required
+
+Prices are fetched live from [Stooq](https://stooq.com/) for free. Just add a stock with the GPW exchange selected and it works out of the box.
+
+### US Stocks (NASDAQ / NYSE)
+
+Prices are fetched from [Alpha Vantage](https://www.alphavantage.co/).
+
+1. Get a free API key: https://www.alphavantage.co/support/#api-key (25 requests/day on free tier)
+2. Set `STOCK_API_KEY=your_key` in `.env`
+3. Set `USE_MOCK_DATA=false`
+
+Without a key, US stocks will return mock data.
 
 ## API Endpoints
 
 ### Portfolio Management
-- `GET /api/portfolio` - Get all stocks in portfolio
-- `POST /api/portfolio` - Add stock to portfolio
+- `GET /api/portfolio` — Get all stocks in portfolio
+- `POST /api/portfolio` — Add stock (validates ticker against the real API before saving)
   ```json
   { "symbol": "AAPL", "exchange": "US" }
   ```
-- `DELETE /api/portfolio/:id` - Remove stock from portfolio
+- `DELETE /api/portfolio/:id` — Remove stock from portfolio
 
 ### Stock Data
-- `GET /api/stock/:symbol?exchange=US` - Get current stock price
+- `GET /api/stock/:symbol?exchange=US` — Get current stock price
 
 ### Alerts
-- `GET /api/alerts` - Get recent alerts
-- `POST /api/alerts` - Create new alert
+- `GET /api/alerts` — Get recent alerts
+- `POST /api/alerts` — Create new alert
 
 ### Price History
-- `GET /api/history/:symbol?exchange=US&limit=50` - Get price history
+- `GET /api/history/:symbol?exchange=US&limit=50` — Get price history
 
 ## Database Schema
 
 ### portfolio
-- `id` - Primary key
-- `symbol` - Stock ticker symbol
-- `exchange` - Exchange (US or GPW)
-- `created_at` - Timestamp
+- `id` — Primary key
+- `symbol` — Stock ticker symbol
+- `exchange` — Exchange (`US` or `GPW`)
+- `created_at` — Timestamp
 
 ### price_history
-- `id` - Primary key
-- `symbol` - Stock ticker symbol
-- `exchange` - Exchange
-- `price` - Current price
-- `change_amount` - Price change
-- `change_percent` - Percentage change
-- `timestamp` - When price was recorded
+- `id` — Primary key
+- `symbol`, `exchange`
+- `price` — Recorded price
+- `change_amount` — Absolute price change
+- `change_percent` — Percentage change
+- `timestamp` — When recorded
 
 ### alerts
-- `id` - Primary key
-- `symbol` - Stock ticker symbol
-- `exchange` - Exchange
-- `change_percent` - Percentage change that triggered alert
-- `price` - Price at time of alert
-- `created_at` - When alert was created
-
-## Integrating Real Stock Data
-
-Currently using mock data. To integrate real APIs:
-
-### For US Stocks (NASDAQ/NYSE)
-
-1. **Alpha Vantage** (Free tier: 25 requests/day)
-   - Get API key: https://www.alphavantage.co/support/#api-key
-   - Update `.env`: `STOCK_API_KEY=your_key`
-   - Set `USE_MOCK_DATA=false`
-
-2. **Twelve Data** (Free tier: 800 requests/day)
-   - Register at: https://twelvedata.com/
-
-### For Polish GPW Stocks
-
-1. **Twelve Data** - Supports international markets including GPW
-2. **Stooq** - Free Polish market data
-   - API: https://stooq.com/
-
-### Example Integration (server.js)
-
-```javascript
-// Already set up in server.js - just add your API key!
-async function fetchStockPrice(symbol, exchange) {
-    if (exchange === 'US') {
-        const response = await axios.get('https://www.alphavantage.co/query', {
-            params: {
-                function: 'GLOBAL_QUOTE',
-                symbol: symbol,
-                apikey: process.env.STOCK_API_KEY
-            }
-        });
-        // Parse and return data
-    }
-}
-```
+- `id` — Primary key
+- `symbol`, `exchange`
+- `change_percent` — Percentage change that triggered the alert
+- `price` — Price at time of alert
+- `created_at` — Timestamp
 
 ## Usage
 
-1. **Add Stocks**: Enter ticker symbol and select exchange, click "Add Stock"
+1. **Add Stocks**: Enter a ticker symbol, select the exchange, click "Add Stock" — the ticker is validated against the real API before being saved
 2. **Monitor**: Prices update automatically every 30 seconds
-3. **Set Alerts**: Adjust the threshold percentage in the controls
-4. **View History**: Alerts are saved and displayed in the alerts section
+3. **Set Alerts**: Adjust the threshold percentage in the controls panel
+4. **View Alerts**: Triggered alerts are shown in the alerts panel
 5. **Remove Stocks**: Click the × button on any stock card
 
 ## Tech Stack
 
-- **Backend**: Node.js, Express
-- **Database**: SQLite3
-- **Frontend**: Vanilla JavaScript, HTML5, CSS3
-- **APIs**: Alpha Vantage, Twelve Data (optional)
+- **Backend**: Node.js, Express (`api/`)
+- **Frontend**: React, Vite (`client/`)
+- **Database**: SQLite (better-sqlite3)
+- **Stock data**: Stooq (GPW, free), Alpha Vantage (US)
 - **Deployment**: Render, Railway, or Fly.io
 - **CI/CD**: GitHub Actions
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ 
-- npm or yarn
+- Node.js 18+
+- npm
 - Git
 
 ### Local Development
 
-1. **Clone the repository**
+1. Clone the repository
 ```bash
 git clone https://github.com/YOUR_USERNAME/portfolio-monitor.git
 cd portfolio-monitor
 ```
 
-2. **Install dependencies**
+2. Install dependencies
 ```bash
-npm install
+npm install && cd client && npm install && cd ..
 ```
 
-3. **Configure environment**
+3. Configure environment
 ```bash
 cp .env.example .env
 # Edit .env with your settings
 ```
 
-4. **Start the server**
+4. Start backend + frontend
 ```bash
-npm start
+# Terminal 1
+npm run dev
+
+# Terminal 2
+cd client && npm run dev
 ```
 
-5. **Open the app**
-```
-http://localhost:3000
-```
+5. Open `http://localhost:5173`
 
 ### Deployment
 
@@ -250,9 +247,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Acknowledgments
 
-- Stock data APIs: Alpha Vantage, Twelve Data
-- UI inspiration: Modern dashboard designs
-- Community contributors
+- Stock data: [Stooq](https://stooq.com/) (GPW), [Alpha Vantage](https://www.alphavantage.co/) (US)
+- UI built with React + Vite
 
 ---
 

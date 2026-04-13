@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run build)",
+      "Bash(powershell -Command \"Get-MpComputerStatus | Select-Object SmartAppControlState\")",
+      "Bash(powershell -Command \"Unblock-File -Path ''C:\\\\Repos\\\\PortfolioMonitor\\\\portfolio-monitor\\\\client\\\\node_modules\\\\@rollup\\\\rollup-win32-arm64-msvc\\\\rollup.win32-arm64-msvc.node''; Write-Host ''Done''\")",
+      "Bash(powershell -Command \"Get-ItemProperty ''HKLM:\\\\SYSTEM\\\\CurrentControlSet\\\\Control\\\\CI\\\\Policy'' 2>&1\")"
+    ]
+  }
+}
