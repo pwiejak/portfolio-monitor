@@ -2,6 +2,8 @@ const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
+const YahooFinance = require('yahoo-finance2').default;
+const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const db = require('./database');
@@ -108,6 +110,23 @@ app.get('/api/history/:symbol', async (req, res) => {
     }
 });
 
+// Resolve the Yahoo Finance symbol for a GPW ticker.
+// Tries SYMBOL.WA first; if that returns no price, searches Yahoo Finance
+// for a WSE-listed match (handles cases like CDP→CDR.WA for CD Projekt).
+async function resolveGpwYahooSymbol(symbol) {
+    const direct = `${symbol.toUpperCase()}.WA`;
+    try {
+        const q = await yahooFinance.quote(direct);
+        if (q && q.regularMarketPrice != null) return direct;
+    } catch (_) { /* fall through to search */ }
+
+    const results = await yahooFinance.search(symbol);
+    const match = results.quotes?.find(q => q.symbol?.endsWith('.WA'));
+    if (match) return match.symbol;
+
+    return null;
+}
+
 // Validate that a ticker exists on the given exchange via the real API.
 // Throws with a user-friendly message if the symbol is not found.
 // Skips validation when USE_MOCK_DATA=true (no real API available).
@@ -115,14 +134,8 @@ async function validateTicker(symbol, exchange) {
     if (process.env.USE_MOCK_DATA === 'true') return;
 
     if (exchange === 'GPW') {
-        const stooqSymbol = `${symbol.toLowerCase()}.pl`;
-        const response = await axios.get('https://stooq.com/q/l/', {
-            params: { s: stooqSymbol, f: 'sd2t2ohlcv', h: '', e: 'csv' }
-        });
-        const lines = response.data.trim().split('\n');
-        const values = lines.length >= 2 ? lines[1].split(',') : [];
-        const close = parseFloat(values[6]);
-        if (isNaN(close)) throw new Error(`Ticker "${symbol}" not found on GPW`);
+        const yahooSymbol = await resolveGpwYahooSymbol(symbol);
+        if (!yahooSymbol) throw new Error(`Ticker "${symbol}" not found on GPW`);
 
     } else if (exchange === 'US') {
         if (!process.env.STOCK_API_KEY) return; // can't validate without a key
@@ -142,23 +155,14 @@ async function fetchStockPrice(symbol, exchange) {
 
     try {
         if (exchange === 'GPW') {
-            // Stooq - free, no API key required
-            // Symbol format for GPW stocks: e.g. PKN.PL, CDR.PL
-            const stooqSymbol = `${symbol.toLowerCase()}.pl`;
-            const response = await axios.get('https://stooq.com/q/l/', {
-                params: { s: stooqSymbol, f: 'sd2t2ohlcv', h: '', e: 'csv' }
-            });
+            // yahoo-finance2 handles auth automatically; resolves GPW→Yahoo Finance ticker mapping
+            const yahooSymbol = await resolveGpwYahooSymbol(symbol);
+            if (!yahooSymbol) throw new Error(`No Yahoo Finance listing found for "${symbol}" on GPW`);
+            const quote = await yahooFinance.quote(yahooSymbol);
+            if (!quote || quote.regularMarketPrice == null) throw new Error('Invalid data from Yahoo Finance');
 
-            const lines = response.data.trim().split('\n');
-            if (lines.length < 2) throw new Error('No data returned from Stooq');
-
-            // CSV columns: Symbol,Date,Time,Open,High,Low,Close,Volume
-            const values = lines[1].split(',');
-            const open = parseFloat(values[3]);
-            const close = parseFloat(values[6]);
-
-            if (isNaN(close) || isNaN(open)) throw new Error('Invalid data from Stooq');
-
+            const close = quote.regularMarketPrice;
+            const open = quote.regularMarketOpen ?? quote.regularMarketPreviousClose ?? close;
             const change = parseFloat((close - open).toFixed(2));
             const changePercent = parseFloat(((change / open) * 100).toFixed(2));
 
